@@ -1,0 +1,12 @@
+# Private files: never upload these.
+settings.ini
+watchdog_settings.ini
+data/
+logs/
+feed.txt
+
+# Files Python and Windows make by themselves.
+__pycache__/
+*.pyc
+Thumbs.db
+*.zip

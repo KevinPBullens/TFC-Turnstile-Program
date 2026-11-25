@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turnstile</title>
+<style>
+  :root {
+    --paper: #f3f5f4;
+    --surface: #ffffff;
+    --ink: #1b2733;
+    --muted: #5e6b76;
+    --rule: #d9dfe3;
+    --court: #2d5d86;
+    --allow: #2f7d4e;
+    --deny: #b03a32;
+    --warn: #9a6a12;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  header {
+    background: var(--court);
+    color: #fff;
+    padding: 18px 32px 16px;
+    border-bottom: 4px solid #fff;
+    box-shadow: 0 4px 0 var(--court);
+  }
+  header h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: 0.01em; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 32px 48px; }
+
+  .health { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0 0 24px; color: var(--muted); }
+  .health span { display: inline-flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.ok { background: var(--allow); }
+  .dot.bad { background: var(--deny); }
+  .dot.warn { background: var(--warn); }
+
+  .last {
+    background: var(--surface);
+    border-left: 10px solid var(--rule);
+    padding: 22px 28px 24px;
+    margin-bottom: 28px;
+    min-height: 150px;
+  }
+  .last.allowed { border-left-color: var(--allow); }
+  .last.denied { border-left-color: var(--deny); }
+  .last.retry { border-left-color: var(--warn); }
+  .last.retry .verdict { color: var(--warn); }
+  .last .verdict { font-size: 17px; font-weight: 600; margin: 0; }
+  .last.allowed .verdict { color: var(--allow); }
+  .last.denied .verdict { color: var(--deny); }
+  .last .who { font-size: 44px; line-height: 1.15; font-weight: 600; margin: 4px 0 8px; overflow-wrap: anywhere; }
+  .last .detail { color: var(--muted); margin: 0; }
+  .last.empty .who { color: var(--muted); font-size: 24px; font-weight: 400; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; margin-bottom: 32px; }
+  button, input {
+    font: inherit;
+    border-radius: 4px;
+    padding: 8px 14px;
+  }
+  button { border: 1px solid var(--court); background: var(--surface); color: var(--court); cursor: pointer; }
+  button.primary { background: var(--court); color: #fff; }
+  button:hover { filter: brightness(0.95); }
+  button:focus-visible, input:focus-visible { outline: 3px solid #9cc0e0; outline-offset: 2px; }
+  input { border: 1px solid var(--rule); background: var(--surface); width: 150px; }
+  form { display: flex; gap: 8px; margin: 0; }
+
+  h2 { font-size: 16px; font-weight: 600; margin: 0 0 8px; }
+  .table-wrap { overflow-x: auto; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  td.result-Allowed { color: var(--allow); font-weight: 600; }
+  td.result-Denied, td.result-Relay { color: var(--deny); font-weight: 600; }
+  td.result-Tap, td.result-Ignored { color: var(--warn); font-weight: 600; }
+  td.note { white-space: normal; color: var(--muted); }
+  .empty-row td { color: var(--muted); text-align: center; padding: 24px; }
+
+  .fix { margin-top: 28px; color: var(--muted); }
+  .fix a { color: var(--court); }
+  .banner { background: #fbefd9; color: #5c3f08; padding: 10px 14px; margin-bottom: 20px; display: none; }
+
+  @media (max-width: 600px) {
+    header, main { padding-left: 16px; padding-right: 16px; }
+    .last .who { font-size: 32px; }
+  }
+</style>
+</head>
+<body>
+<header><h1>Turnstile</h1></header>
+<main>
+  <div class="banner" id="banner"></div>
+
+  <div class="health">
+    <span><i class="dot" id="readerDot"></i><span id="readerText">Reader: checking</span></span>
+    <span><i class="dot" id="relayDot"></i><span id="relayText">Relay: checking</span></span>
+    <span><i class="dot" id="membersDot"></i><span id="membersText">Members: checking</span></span>
+    <span><i class="dot" id="daxkoDot"></i><span id="daxkoText">Club Automation: checking</span></span>
+  </div>
+
+  <section class="last empty" id="last" aria-live="polite">
+    <p class="verdict" id="lastVerdict"></p>
+    <p class="who" id="lastWho">Waiting for the first tap</p>
+    <p class="detail" id="lastDetail">Tap a member tag on the reader.</p>
+  </section>
+
+  <div class="controls">
+    <button class="primary" id="openBtn">Open turnstile once</button>
+    <form id="checkForm">
+      <input id="codeInput" placeholder="e.g. N123456" aria-label="Code to check" autocomplete="off">
+      <button type="submit">Check code</button>
+    </form>
+    <button id="reloadBtn">Reload members</button>
+  </div>
+
+  <h2>Recent taps</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Time</th><th>Result</th><th>Name</th><th>Code</th><th>Status</th><th>From</th><th>Note</th></tr></thead>
+      <tbody id="rows"><tr class="empty-row"><td colspan="7">No taps yet.</td></tr></tbody>
+    </table>
+  </div>
+
+  <p class="fix" id="fixLine"></p>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function setDot(el, kind) { el.className = "dot " + kind; }
+
+function render(s) {
+  setDot($("readerDot"), s.reader.ok ? "ok" : "bad");
+  $("readerText").textContent = "Reader: " + s.reader.text;
+
+  setDot($("relayDot"), s.relay.practice ? "warn" : (s.relay.last.startsWith("Could not") || s.relay.last.startsWith("Relay did") || s.relay.last.startsWith("Relay rejected")) ? "bad" : "ok");
+  $("relayText").textContent = "Relay: " + s.relay.text;
+
+  const m = s.members;
+  if (m.file) {
+    setDot($("membersDot"), m.message === "OK" ? "ok" : "warn");
+    const verb = m.kind === "api" ? "synced" : "loaded";
+    const staffNote = (s.sync && s.sync.staff_count != null) ? `, ${s.sync.staff_count} staff` : "";
+    const pauseNote = (s.sync && s.sync.paused_until) ? `. Syncing paused until ${s.sync.paused_until}` : "";
+    $("membersText").textContent = `Members: ${m.allowed_codes.toLocaleString()} codes allowed${staffNote}, from ${m.file} (${verb} ${m.loaded_at.slice(11, 16)})${pauseNote}`;
+  } else {
+    setDot($("membersDot"), "bad");
+    $("membersText").textContent = "Members: none loaded";
+  }
+  const d = s.daxko;
+  if (!d.configured) {
+    setDot($("daxkoDot"), "warn");
+    $("daxkoText").textContent = "Club Automation: not set up";
+  } else {
+    const near = d.calls_today >= d.daily_limit * 0.9;
+    setDot($("daxkoDot"), !d.ok ? "bad" : (d.checkins_waiting > 0 || near) ? "warn" : "ok");
+    $("daxkoText").textContent = `Club Automation: ${d.text}. ${d.checkins}. API calls today: ${d.calls_today} of ${d.daily_limit}`;
+  }
+  const warnings = [];
+  if (m.message && m.message !== "OK") warnings.push(m.message);
+  const sy = s.sync;
+  if (sy) {
+    if (sy.problem) warnings.push(sy.problem + (m.file ? ". Still using the current list." : ""));
+    else if (sy.mode === "api" && sy.stale && sy.last_ok) warnings.push(`Member list hasn't synced since ${sy.last_ok.slice(11, 16)}.`);
+    if (sy.mode === "api" && m.kind !== "api") warnings.push(`Waiting for the first sync with Club Automation. Using the ${m.kind === "saved" ? "saved copy" : "CSV"} until then.`);
+    if (sy.mode === "compare" && sy.compare) {
+      const c = sy.compare;
+      warnings.push(`Compare mode (still using the CSV): ${c.same.toLocaleString()} codes match. Only in the CSV: ${c.only_csv}. Only in Club Automation: ${c.only_api}. Details: logs\\${c.file}`);
+    }
+  }
+  if (d.user_ids_missing) warnings.push("Check-ins are on, but the member file has no User ID column, so check-ins can't be sent. Add User ID to the report.");
+  const banner = $("banner");
+  if (warnings.length) { banner.textContent = warnings.join(" "); banner.style.display = "block"; }
+  else banner.style.display = "none";
+
+  const last = s.recent[0];
+  const box = $("last");
+  if (last) {
+    const ok = last.result === "Allowed";
+    box.className = "last " + (ok ? "allowed" : (last.result === "Tap again" || last.result === "Ignored") ? "retry" : "denied");
+    $("lastVerdict").textContent = ok ? (last.source === "Typed" ? "Would be allowed" : "Allowed") : last.result;
+    $("lastWho").textContent = last.name || last.code || last.source;
+    const bits = [last.time.slice(11), last.code && last.name ? last.code : "", last.status, last.reason, last.relay].filter(Boolean);
+    $("lastDetail").textContent = bits.join(". ");
+  }
+
+  $("rows").innerHTML = s.recent.length
+    ? s.recent.map((r) => `<tr>
+        <td>${esc(r.time.slice(11))}</td>
+        <td class="result-${esc(r.result.split(" ")[0])}">${esc(r.result)}</td>
+        <td>${esc(r.name)}</td><td>${esc(r.code)}</td><td>${esc(r.status)}</td>
+        <td>${esc(r.source)}</td><td class="note">${esc(r.reason || r.relay)}</td></tr>`).join("")
+    : '<tr class="empty-row"><td colspan="7">No taps yet. Tap a member tag on the reader.</td></tr>';
+
+  const payNote = m.payment_denied ? ` ${m.payment_denied.toLocaleString()} Active members are denied for having no credit card or bank account on file.` : "";
+  $("fixLine").innerHTML = (m.problems
+    ? `${m.problems} Active or Staff records have a card number that won't match a normal tag. <a href="/problems">See the list</a>.`
+    : "") + payNote;
+}
+
+async function refresh() {
+  try {
+    const res = await fetch("/api/state");
+    render(await res.json());
+  } catch (e) {
+    $("readerText").textContent = "Reader: the program isn't running. Start it with Start Turnstile.bat";
+    setDot($("readerDot"), "bad");
+  }
+}
+
+async function post(path, body) {
+  await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  refresh();
+}
+
+$("openBtn").onclick = () => post("/api/open");
+$("reloadBtn").onclick = () => post("/api/reload");
+$("checkForm").onsubmit = (e) => {
+  e.preventDefault();
+  const code = $("codeInput").value.trim();
+  if (code) post("/api/check", { code });
+  $("codeInput").value = "";
+};
+
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>
