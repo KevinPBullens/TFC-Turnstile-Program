@@ -1,7 +1,7 @@
 @echo off
 title Why did the turnstile stop?
 rem Reads Windows' records for the last 7 days and the turnstile logs. Changes nothing.
-rem Lives in turnstile\tools. Reads the logs in turnstile\logs.
+rem Lives in TFC Turnstile\tools. Reads the logs in TFC Turnstile\logs. Run it as an administrator.
 cd /d "%~dp0"
 set "TS_HERE=%~dp0"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$s = Get-Content -LiteralPath '%~f0' -Raw; $i = $s.IndexOf('::PS' + 'BEGIN'); Invoke-Expression $s.Substring($i + 9)"
@@ -45,7 +45,7 @@ $events += Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Micro
 $events += Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-Winlogon'; Id=7001,7002; StartTime=$since}
 $events += Get-WinEvent -FilterHashtable @{LogName='System'; Id=1001; ProviderName='Microsoft-Windows-WER-SystemErrorReporting'; StartTime=$since}
 $events += Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000,1002; StartTime=$since} |
-           Where-Object { $_.Message -match 'python|py\.exe|cmd\.exe|conhost' }
+           Where-Object { $_.Message -match 'python|pythonw|py\.exe|cmd\.exe|conhost' }
 
 $kind = @{
   1074 = 'RESTART/SHUTDOWN started by a program or person'
@@ -99,20 +99,24 @@ foreach ($t in Get-ScheduledTask) {
 if (-not $found) { Say "  None found." }
 Say ""
 
+# The turnstile's scheduled task
+Say "The TFC Turnstile task:"
+$ti = Get-ScheduledTaskInfo -TaskName "TFC Turnstile"
+$tk = Get-ScheduledTask -TaskName "TFC Turnstile"
+if ($tk) {
+    Say "  State now: $($tk.State)   Last started: $($ti.LastRunTime)   Last result: $($ti.LastTaskResult) (267009 = still running, 0 = ended normally)"
+} else { Say "  The task is missing. Run the v2 installer again." }
+Say ""
+
 # The turnstile's own logs
 $logDir = Join-Path (Split-Path -Parent $here) "logs"
-Say "Turnstile program log (last 15 lines):"
-$tl = Get-ChildItem $logDir -Filter 'turnstile-*.log' | Sort-Object Name | Select-Object -Last 2
-if ($tl) { Get-Content $tl.FullName | Select-Object -Last 15 | ForEach-Object { Say "  $_" } }
-else { Say "  No program log yet (it starts with this update)." }
+Say "Turnstile program log (last 30 lines):"
+$tl = Get-ChildItem (Join-Path $logDir 'program') -Filter 'program-*.log' | Sort-Object Name | Select-Object -Last 2
+if ($tl) { Get-Content $tl.FullName | Select-Object -Last 30 | ForEach-Object { Say "  $_" } }
+else { Say "  No program log found." }
 Say ""
-Say "Program restarts (from Start Turnstile.bat):"
-$rl = Join-Path $logDir 'restarts.log'
-if (Test-Path $rl) { Get-Content $rl | Select-Object -Last 10 | ForEach-Object { Say "  $_" } } else { Say "  None recorded." }
-Say ""
-Say "Crash files:"
-$cf = Get-ChildItem $logDir -Filter 'crash-*.txt' | Sort-Object Name | Select-Object -Last 1
-if ($cf) { Get-Content $cf.FullName | Select-Object -Last 25 | ForEach-Object { Say "  $_" } } else { Say "  None." }
+Say "Times the turnstile started (last 10):"
+if ($tl) { Get-Content $tl.FullName | Where-Object { $_ -match 'starting\.|stopped because' } | Select-Object -Last 10 | ForEach-Object { Say "  $_" } }
 Say ""
 Say "Last Club Automation call (shows roughly when the program was last alive):"
 $dl = Get-ChildItem (Join-Path $logDir 'api') -Filter 'daxko-api-*.log' | Sort-Object Name | Select-Object -Last 2

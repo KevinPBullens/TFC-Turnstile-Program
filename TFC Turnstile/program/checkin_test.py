@@ -16,7 +16,7 @@ import json
 import os
 import sys
 
-from daxko import MEMBER_COLUMNS, CheckinSender, DaxkoClient, DaxkoError, rows_to_records
+from daxko import CHECKIN_PATH, MEMBER_COLUMNS, CheckinSender, DaxkoClient, DaxkoError, rows_to_records
 
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the top turnstile folder
 SETTINGS_FILE = os.path.join(APP_DIR, "settings.ini")
@@ -51,7 +51,7 @@ def main():
     if not sender.location_id.isdigit():
         out("location_id is blank in settings.ini. Set it (Front Desk is 1), save, and run this again.")
         return
-    out(f"Check-in location: {sender.location_id}   Format: {sender.body_template}")
+    out(f"Check-in location: {sender.location_id}")
 
     code = input("\nType the tag code to test with (your own or a staff code): ").strip()
     if not code:
@@ -96,9 +96,9 @@ def main():
 
     # Send it exactly the way the turnstile will.
     payload = sender.build_body({"user_id": int(member["user_id"]), "code": code, "time": ""})
-    out(f"\nSending: POST /api/v1{sender.path}  {json.dumps(payload)}")
+    out(f"\nSending: POST /api/v1{CHECKIN_PATH}  {json.dumps(payload)}")
     try:
-        status, data = client.request("POST", sender.path, body=payload)
+        status, data = client.request("POST", CHECKIN_PATH, body=payload)
     except DaxkoError as e:
         out(f"  FAILED: {e}")
         return
@@ -106,7 +106,7 @@ def main():
     out(f"  Reply: {json.dumps(data)[:600]}")
     if status is not None and 200 <= status < 300 and not (isinstance(data, dict) and data.get("success") is False):
         out("\nSent. Now check the Club Automation check-in screen for this member.")
-        out("If it's there, check-ins are ready to turn on (send_checkins = yes).")
+        out("If it's there, check-ins are working.")
     else:
         out("\nClub Automation did not accept the check-in. Send these results to Claude.")
 

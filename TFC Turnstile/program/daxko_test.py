@@ -164,7 +164,7 @@ def main():
         cfg.set("daxko", "client_secret", client_secret or getpass.getpass("Client secret (hidden as you type): ").strip())
     client = DaxkoClient(cfg, APP_DIR)
     global calls_at_start
-    calls_at_start = client.calls_today
+    calls_at_start = client.calls
     shown = client.client_id[:4] + "*" * max(0, len(client.client_id) - 4)
     out(f"Client ID: {shown}   Scope: {client.scope}   Server: {client.api_url}")
 
@@ -308,7 +308,7 @@ if __name__ == "__main__":
         main()
     except Exception as e:
         out(f"\nUnexpected error: {type(e).__name__}: {e}")
-    used = (client.calls_today - calls_at_start) if client else calls
+    used = (client.calls - calls_at_start) if client else calls
     out(f"API calls used: {used}")
     save_results()
     if sys.stdin.isatty():
