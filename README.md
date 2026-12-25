@@ -6,6 +6,8 @@ The program checks the tag's code against the member list from Club Automation.
 If the member is allowed, the program clicks the relay, and the turnstile opens.
 The program then records the check-in in Club Automation.
 
+The code was written with Claude Opus, an AI model from Anthropic.
+
 ## Versions
 
 | Version | Date | Notes |
