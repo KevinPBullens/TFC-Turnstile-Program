@@ -56,8 +56,9 @@ After a PC restart, sign in as Check In and double-click **Start Turnstile**.
 | `logs\checkins\` | Check-ins sent to Club Automation, and any that failed. |
 | `logs\api\` | Every Club Automation API call. |
 | `tools\` | Tests and setup. Run them from an administrator account. |
+| `viewer\` | The live feed (`feed.txt`) and the Start and Restart files. |
 
-`C:\TFC Turnstile Viewer` holds the live feed (`feed.txt`) and the shortcut files. Everyone can read it. The feed shows names and results, but only the last 2 digits of unknown codes.
+Only Administrators and SYSTEM can open `C:\TFC Turnstile`. The one exception is `viewer\`: other users can read it, so the shortcuts work for Check In. They still cannot open the rest of the folder. The feed shows names and results, but only the last 2 digits of unknown codes.
 
 ## Tools (run as administrator)
 

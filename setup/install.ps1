@@ -3,9 +3,9 @@
 # What it does:
 #   1. Checks that the old turnstile is closed and that Python 3.13 is installed for all users.
 #   2. Installs the reader software (pyscard).
-#   3. Copies the program to C:\TFC Turnstile and the viewer to C:\TFC Turnstile Viewer.
+#   3. Copies the program to C:\TFC Turnstile.
 #   4. On the first install, brings over the member list, waiting check-ins and logs from the old folder.
-#   5. Locks C:\TFC Turnstile to Administrators and SYSTEM. The viewer folder is read-only for other users.
+#   5. Locks C:\TFC Turnstile to Administrators and SYSTEM. Only its viewer folder is readable by other users.
 #   6. Creates the "TFC Turnstile" task. It runs the program as SYSTEM, only when started (not at boot).
 #   7. Lets standard users (like Check In) start and stop that task.
 #   8. Puts "Start Turnstile" and "Restart Turnstile" shortcuts on every user's desktop.
@@ -18,7 +18,7 @@ $ErrorActionPreference = "Continue"
 $setup = Split-Path -Parent $MyInvocation.MyCommand.Path
 $src = Split-Path -Parent $setup
 $dest = "C:\TFC Turnstile"
-$viewer = "C:\TFC Turnstile Viewer"
+$viewer = "$dest\viewer"
 $taskName = "TFC Turnstile"
 $admins = "*S-1-5-32-544"; $system = "*S-1-5-18"; $users = "*S-1-5-32-545"
 
@@ -87,7 +87,7 @@ if (Test-Path "$dest\settings.ini") {
     Write-Host "   Fill in client_secret in $dest\settings.ini before you start the turnstile." -ForegroundColor Yellow
 }
 Copy-Item "$src\Read Me.md" "$dest\Read Me.md" -Force
-robocopy "$src\TFC Turnstile Viewer" $viewer viewer.py "Start Turnstile.bat" "Restart Turnstile.bat" /NFL /NDL /NJH /NJS /NP | Out-Null
+robocopy "$src\TFC Turnstile\viewer" $viewer viewer.py "Start Turnstile.bat" "Restart Turnstile.bat" /NFL /NDL /NJH /NJS /NP | Out-Null
 Ok "Program and viewer copied."
 
 # --- 4. Data from the old folder (first install only) -------------------------------------
@@ -119,9 +119,10 @@ Step "Locking $dest to Administrators and SYSTEM"
 icacls $dest /inheritance:r /grant:r "${admins}:(OI)(CI)F" "${system}:(OI)(CI)F" /Q | Out-Null
 icacls "$dest\*" /reset /T /C /Q | Out-Null
 Ok "Only Administrators and SYSTEM can open $dest."
-icacls $viewer /inheritance:r /grant:r "${admins}:(OI)(CI)F" "${system}:(OI)(CI)F" "${users}:(OI)(CI)RX" /Q | Out-Null
-icacls "$viewer\*" /reset /T /C /Q | Out-Null
-Ok "Other users can read $viewer but not change it."
+# Users can still not open or list C:\TFC Turnstile itself. Windows lets them reach the viewer
+# folder by its full path ("bypass traverse checking", on by default), which the shortcuts use.
+icacls $viewer /grant "${users}:(OI)(CI)RX" /Q | Out-Null
+Ok "Other users can read $viewer only, and cannot change it."
 
 # --- 6. The scheduled task -------------------------------------------------------------
 Step "Creating the '$taskName' task"

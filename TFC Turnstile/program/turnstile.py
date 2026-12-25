@@ -37,12 +37,14 @@ VERSION = "2"
 #   data\                                <- saved member list, waiting check-ins, problems.csv
 #   logs\taps, checkins, api, program    <- daily logs, deleted after keep_days
 #   tools\                               <- tests and setup
+#   viewer\                              <- live feed and Start/Restart files; the only part users can read
 APP_DIR = os.path.dirname(os.path.abspath(__file__))          # TFC Turnstile\program
 ROOT_DIR = os.path.dirname(APP_DIR)                           # TFC Turnstile
 DATA_DIR = os.path.join(ROOT_DIR, "data")
 LOG_DIR = os.path.join(ROOT_DIR, "logs")
 LOG_SUBFOLDERS = ("taps", "checkins", "api", "program")
 SETTINGS_FILE = os.path.join(ROOT_DIR, "settings.ini")
+VIEWER_DIR = os.path.join(ROOT_DIR, "viewer")
 
 
 def make_folders():
@@ -81,7 +83,6 @@ DEFAULTS = {
     },
     "logs": {
         "keep_days": "90",
-        "feed_folder": r"C:\TFC Turnstile Viewer",
     },
     "daxko": {
         "scope": "CA_tfc",
@@ -945,7 +946,7 @@ def main():
     make_folders()
     cfg, missing = load_settings()
     running = already_running()
-    messages.use_feed(cfg.get("logs", "feed_folder").strip() or DEFAULTS["logs"]["feed_folder"], fresh=not running)
+    messages.use_feed(VIEWER_DIR, fresh=not running)
     if running:
         log("The turnstile is already running. A second copy was started and stopped, so taps aren't handled twice.")
         return 0
