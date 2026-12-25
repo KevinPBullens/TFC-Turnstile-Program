@@ -86,7 +86,7 @@ if (Test-Path "$dest\settings.ini") {
     Write-Host "   settings.ini made from settings.example.ini." -ForegroundColor Yellow
     Write-Host "   Fill in client_secret in $dest\settings.ini before you start the turnstile." -ForegroundColor Yellow
 }
-Copy-Item "$src\Read Me.md" "$dest\Read Me.md" -Force
+Copy-Item "$src\README.md" "$dest\README.md" -Force
 robocopy "$src\TFC Turnstile\viewer" $viewer viewer.py "Start Turnstile.bat" "Restart Turnstile.bat" /NFL /NDL /NJH /NJS /NP | Out-Null
 Ok "Program and viewer copied."
 
@@ -171,4 +171,4 @@ Write-Host "Next:"
 Write-Host "  1. Sign in as Check In. Delete the OLD 'Start Turnstile' shortcut that points to the Desktop\API folder."
 Write-Host "  2. Double-click the new 'Start Turnstile' shortcut. The live feed opens."
 Write-Host "  3. Tap a member tag and a staff tag, and check that the gate opens and the check-in reaches CA."
-Write-Host "  4. Update the watchdog (see Read Me.md)."
+Write-Host "  4. Update the watchdog (see README.md)."
