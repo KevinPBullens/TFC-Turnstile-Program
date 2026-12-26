@@ -20,7 +20,7 @@ Steps:
 1. On this page, click **Code**, then **Download ZIP**. Unzip it on the Check In PC, for example on your admin account's Desktop.
 2. Double-click **Install Turnstile v2.bat**. Click **Yes** when Windows asks for admin permission.
 3. Wait for "Done. Version 2 is installed."
-   On the first install, the installer makes `settings.ini` from `settings.example.ini`. Open `C:\TFC Turnstile\settings.ini` in Notepad as an administrator. Paste the API secret after `client_secret =`, then save.
+   On the first install, the installer makes `settings.ini` from `settings.example.ini`. Open `C:\TFC Turnstile\settings.ini` in Notepad as an administrator. Paste the API secret after `client_secret =`. Paste your ntfy topic after `topic =` under `[alerts]`, the same topic the watchdog uses. Then save.
 4. Sign in as Check In. Delete the **old** Start Turnstile shortcut, the one that points to `Desktop\API\turnstile`.
 5. Double-click the new **Start Turnstile** shortcut. The live feed opens and shows "Turnstile is running."
 6. Test with a member tag and a staff tag. Check that the gate opens and the check-ins show in Club Automation.
@@ -38,6 +38,22 @@ Running the installer again later updates the program. It keeps `settings.ini`, 
 | **Restart Turnstile** | Stops the turnstile, starts it again, then opens the live feed. Use it if the turnstile acts up, or after changing `settings.ini`. |
 
 After a PC restart, sign in as Check In and double-click **Start Turnstile**.
+
+## Phone alerts
+
+The turnstile sends alerts to your phone through the free ntfy app, the same app the watchdog uses. Each problem sends one alert when it starts and one "Turnstile OK" alert when it's fixed.
+
+| Problem | When the alert comes |
+| --- | --- |
+| The relay doesn't click for an allowed member | Right away |
+| The reader is unplugged, missing or has an error | After 1 minute, so a quick replug doesn't alert |
+| Member downloads from Club Automation keep failing | After 10 minutes |
+| Check-ins can't reach Club Automation | After 10 minutes |
+| A part of the program crashes, or the program stops on an error | Right away |
+| settings.ini is missing a required setting | Right away, if the topic is set |
+| The turnstile starts | Right away, as a quiet alert. Turn it off with `send_start_alert = no`. |
+
+The watchdog still covers the one case the program can't report: the program is not running at all.
 
 ## What is in C:\TFC Turnstile
 
@@ -88,6 +104,8 @@ The watchdog used to check the status page on port 8080, which no longer exists.
 - **Start Turnstile says the task is missing or blocked:** run the installer again.
 - **"Member download failed":** the turnstile keeps using its saved list. Check the internet connection. The feed says when downloads work again.
 - **"Check-ins waiting":** Club Automation can't be reached. The check-ins are saved and are sent when it's back.
+- **"Phone alerts are off":** add your ntfy topic under `[alerts]` in `settings.ini`, then click Restart Turnstile.
+- **"Could not send a phone alert":** the PC can't reach ntfy.sh. Check the internet connection. The feed says when alerts work again.
 
 ## Go back to version 1
 
@@ -105,6 +123,7 @@ The watchdog used to check the status page on port 8080, which no longer exists.
 - Logs older than 90 days are deleted once a day.
 - A second copy of the program can't run at the same time, so a tap can't open the gate or send a check-in twice.
 - Denials for payment now say "Payment method not allowed (method)".
+- The program sends its own phone alerts through ntfy for reader, relay, download, check-in and crash problems.
 
 ## Versions
 

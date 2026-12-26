@@ -8,6 +8,7 @@ What this program does:
   3. Checks the code against the member list (member status, payment method, Staff).
   4. If allowed, clicks the Waveshare network relay, which opens the turnstile.
   5. Sends a check-in to Club Automation in the background. The turnstile never waits for it.
+  6. Sends phone alerts through ntfy when something goes wrong, and again when it is fixed.
 
 It runs as SYSTEM from the "TFC Turnstile" scheduled task, with no window of its own.
 Every message goes to logs\\program and to the live feed that the "Start Turnstile" window shows.
@@ -25,6 +26,7 @@ import sys
 import threading
 import time
 import traceback
+import urllib.request
 
 import daxko
 from daxko import CheckinSender, DaxkoClient, DaxkoError, fetch_members, rows_to_records
@@ -83,6 +85,11 @@ DEFAULTS = {
     },
     "logs": {
         "keep_days": "90",
+    },
+    "alerts": {
+        "topic": "",
+        "server": "https://ntfy.sh",
+        "send_start_alert": "yes",
     },
     "daxko": {
         "scope": "CA_tfc",
@@ -168,6 +175,100 @@ class Messages:
 messages = Messages()
 log = messages.write
 daxko.set_logger(log)
+
+
+# ---------------------------------------------------------------------------
+# Phone alerts through ntfy (the same free app the watchdog uses)
+# ---------------------------------------------------------------------------
+
+class Alerts:
+    """Each problem sends one alert when it starts and one when it is fixed, never a stream.
+    A problem can have a wait: it only alerts if it lasts that long (so a 1-minute internet
+    blip doesn't wake anyone). Sending happens in the background, so a tap never waits."""
+
+    def __init__(self):
+        self.topic = ""
+        self.server = "https://ntfy.sh"
+        self.lock = threading.Lock()
+        self.open = {}                  # key -> {"text", "since", "wait", "sent"}
+        self.last_error = ""
+
+    def setup(self, cfg):
+        self.topic = cfg.get("alerts", "topic").strip()
+        self.server = (cfg.get("alerts", "server").strip() or "https://ntfy.sh").rstrip("/")
+        if not self.topic:
+            log("Phone alerts are off: add your ntfy topic under [alerts] in settings.ini.")
+            return
+        threading.Thread(target=self._check_waiting, daemon=True, name="alerts").start()
+
+    # ---- what the rest of the program calls ----
+    def problem(self, key, text, wait_minutes=0):
+        """Something is wrong. Alerts once, after it has lasted wait_minutes."""
+        with self.lock:
+            item = self.open.get(key)
+            if item:
+                item["text"] = text             # keep the newest reason for the alert
+                return
+            item = {"text": text, "since": time.time(), "wait": wait_minutes * 60, "sent": False}
+            self.open[key] = item
+        if wait_minutes == 0:
+            self._send_problem(key)
+
+    def fixed(self, key, text):
+        """The problem is over. Sends an "OK" alert only if the problem alert was sent."""
+        with self.lock:
+            item = self.open.pop(key, None)
+        if item and item["sent"]:
+            minutes = max(1, round((time.time() - item["since"]) / 60))
+            self.send("Turnstile OK", f"{text} (the problem lasted about {minutes} min)", 3, "white_check_mark")
+
+    def send(self, title, text, priority=3, tags="", wait=False):
+        """priority: 1 (min) to 5 (max). wait=True sends before returning (used when the program stops)."""
+        if not self.topic:
+            return
+        if wait:
+            self._post(title, text, priority, tags)
+        else:
+            threading.Thread(target=self._post, args=(title, text, priority, tags), daemon=True,
+                             name="alert send").start()
+
+    # ---- inside ----
+    def _send_problem(self, key):
+        with self.lock:
+            item = self.open.get(key)
+            if not item or item["sent"]:
+                return
+            item["sent"] = True
+            text = item["text"]
+        self.send("Turnstile problem", text, 4, "warning")
+
+    def _check_waiting(self):
+        while True:
+            time.sleep(15)
+            now = time.time()
+            with self.lock:
+                due = [k for k, v in self.open.items() if not v["sent"] and now - v["since"] >= v["wait"]]
+            for key in due:
+                self._send_problem(key)
+
+    def _post(self, title, text, priority, tags):
+        req = urllib.request.Request(f"{self.server}/{self.topic}", data=text.encode("utf-8"), method="POST",
+                                     headers={"Title": title, "Priority": str(priority), "Tags": tags})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                r.read()
+            if self.last_error:
+                self.last_error = ""
+                log("Phone alerts are working again.")
+        except Exception as e:
+            reason = f"{type(e).__name__}: {e}"
+            if reason != self.last_error:       # log each new reason once, not every try
+                self.last_error = reason
+                log(f"Could not send a phone alert ({reason}).")
+
+
+alerts = Alerts()
+daxko.set_alerts(alerts.problem, alerts.fixed)
 
 
 def mask(code):
@@ -522,11 +623,16 @@ class ReaderWatcher(threading.Thread):
         self.status = ""
         self.direct_problem = None
 
-    def set_status(self, text):
-        """Log reader changes once, not over and over."""
+    def set_status(self, text, ok=False):
+        """Log reader changes once, not over and over. Problems alert after 1 minute,
+        so unplugging and replugging the reader doesn't send an alert."""
         if text != self.status:
             self.status = text
             log(text)
+            if ok:
+                alerts.fixed("reader", "The reader is working again.")
+            else:
+                alerts.problem("reader", text, wait_minutes=1)
 
     def pick_reader(self, all_readers):
         names = [str(r) for r in all_readers]
@@ -562,9 +668,10 @@ class ReaderWatcher(threading.Thread):
                 self.feedback = self.feedback_on and is_acr1252u
                 if is_acr1252u:
                     self.setup_reader()
-                    self.set_status(f"Reader ready: {reader}")
+                    self.set_status(f"Reader ready: {reader}", ok=True)
                 else:
-                    self.set_status(f"Reader ready: {reader}. It is not an ACR1252U, so the light and beeps are off.")
+                    self.set_status(f"Reader ready: {reader}. It is not an ACR1252U, so the light and beeps are off.",
+                                    ok=True)
 
                 # Windows tells us the instant a tag arrives.
                 request = CardRequest(readers=[reader], timeout=2, newcardonly=True)
@@ -816,10 +923,13 @@ class MemberSync(threading.Thread):
                 self.last_records = records
             if self.failing_since:
                 log("Member download working again.")
+                alerts.fixed("members", "Member downloads from Club Automation are working again.")
             self.failing_since = None
         except Exception as e:                      # any error: keep the current list, try again next time
             reason = str(e) if isinstance(e, (DaxkoError, ValueError)) else f"{type(e).__name__}: {e}"
             now = time.time()
+            alerts.problem("members", f"Member downloads have failed for 10 minutes: {reason}. "
+                                      "Members still get in with the saved list.", wait_minutes=10)
             if self.failing_since is None:
                 self.failing_since = now
                 self.last_reminder = now
@@ -898,6 +1008,10 @@ class Controller:
                 self.last_let_in[code] = time.time()
             ok, relay_note = self.relay.pulse()
             result = "Allowed" if ok else "Relay problem"
+            if ok:
+                alerts.fixed("relay", "The relay is clicking again.")
+            else:
+                alerts.problem("relay", f"The turnstile did not open for an allowed member. {relay_note}")
             if ok and not self.relay.practice:
                 # Tell Club Automation in the background, so the turnstile never waits.
                 self.checkins.add(decision["name"], decision["code"], decision.get("user_id"))
@@ -937,8 +1051,10 @@ def already_running():
 
 
 def log_thread_crash(args):
-    log(f"ERROR in the {args.thread.name if args.thread else 'program'} part: "
-        f"{args.exc_type.__name__}: {args.exc_value}")
+    part = args.thread.name if args.thread else "program"
+    log(f"ERROR in the {part} part: {args.exc_type.__name__}: {args.exc_value}")
+    alerts.send("Turnstile error", f"The {part} part stopped: {args.exc_type.__name__}: {args.exc_value}. "
+                "Click Restart Turnstile.", 5, "rotating_light")
     log("".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)).strip())
 
 
@@ -951,15 +1067,20 @@ def main():
         log("The turnstile is already running. A second copy was started and stopped, so taps aren't handled twice.")
         return 0
     log(f"Turnstile version {VERSION} starting.")
+    alerts.setup(cfg)
     if missing:
-        log("Missing from settings.ini: " + ", ".join(missing) + ". The turnstile cannot start. "
-            "Fix settings.ini, then click Restart Turnstile.")
+        text = ("Missing from settings.ini: " + ", ".join(missing) + ". The turnstile cannot start. "
+                "Fix settings.ini, then click Restart Turnstile.")
+        log(text)
+        alerts.send("Turnstile not started", text, 5, "rotating_light", wait=True)
         return 1
     threading.excepthook = log_thread_crash
     controller = Controller(cfg)
     controller.start()
     log(f"Turnstile is running. Relay: {controller.relay.describe()}. "
         f"Members download every {controller.sync.interval / 60:g} minute(s).")
+    if cfg.getboolean("alerts", "send_start_alert"):
+        alerts.send("Turnstile started", "The turnstile program started.", 2, "door")
     while True:
         time.sleep(3600)
 
@@ -969,6 +1090,8 @@ if __name__ == "__main__":
         sys.exit(main())
     except KeyboardInterrupt:
         pass
-    except Exception:
+    except Exception as e:
         log("The turnstile stopped because of an error:\n" + traceback.format_exc().strip())
+        alerts.send("Turnstile stopped", f"The turnstile program stopped because of an error: "
+                    f"{type(e).__name__}: {e}. Click Restart Turnstile.", 5, "rotating_light", wait=True)
         sys.exit(1)

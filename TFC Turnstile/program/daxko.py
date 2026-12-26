@@ -40,6 +40,19 @@ def set_logger(function):
     _log = function
 
 
+def _no_alert(*args, **kwargs):
+    pass
+
+
+_alert_problem = _alert_fixed = _no_alert
+
+
+def set_alerts(problem, fixed):
+    """turnstile.py passes its phone alert functions, so check-in problems reach the phone too."""
+    global _alert_problem, _alert_fixed
+    _alert_problem, _alert_fixed = problem, fixed
+
+
 def decode_token(token):
     """Read the (unencrypted) contents of a JWT access token: which client it's for and its scopes."""
     try:
@@ -407,6 +420,7 @@ class CheckinSender(threading.Thread):
             if self.last_problem:
                 self.last_problem = ""
                 _log("Club Automation reachable again. Sending waiting check-ins.")
+                _alert_fixed("checkins", "Check-ins are reaching Club Automation again.")
             _log(f"Check-in sent to CA: {name}" + (f" ({delay:.0f} s after the tap)" if delay >= 10 else ""))
             self._finish(item)
             return True
@@ -423,4 +437,6 @@ class CheckinSender(threading.Thread):
         self._save_queue()
         reason = "can't reach Club Automation" if status is None else f"Club Automation answered {status}"
         self._problem(f"Check-ins waiting: {reason}. They are saved and will keep retrying.")
+        _alert_problem("checkins", f"Check-ins have been waiting for 10 minutes: {reason}. "
+                                   "They are saved and will be sent when it's back.", wait_minutes=10)
         return False
