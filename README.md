@@ -12,7 +12,7 @@ The code was written with Claude Opus, an AI model from Anthropic.
 
 Before you start:
 
-- Python 3.10 or newer (3.13, 3.14 and 3.15 all work) must be installed **for all users**. The installer checks this and stops if it isn't. To fix it, run the Python installer from python.org, choose **Customize installation**, and tick **Install Python for all users**.
+- Python 3.10 or newer must be installed **for all users**. The installer checks this and stops if it isn't. To fix it, run the Python installer from python.org, choose **Customize installation**, and tick **Install Python for all users**.
 - Close the old turnstile's black window.
 
 Steps:
