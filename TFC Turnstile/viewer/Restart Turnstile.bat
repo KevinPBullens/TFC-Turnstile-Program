@@ -13,7 +13,7 @@ if errorlevel 1 (
   exit /b 1
 )
 set "PY="
-py -3.13 --version >nul 2>nul && set "PY=py -3.13"
+py -3 --version >nul 2>nul && set "PY=py -3"
 if not defined PY (where py >nul 2>nul && set "PY=py")
 if not defined PY set "PY=python"
 title Turnstile - live feed (closing this window does not stop the turnstile)

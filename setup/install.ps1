@@ -1,7 +1,7 @@
 # TFC Turnstile version 2 installer. Run it through "Install Turnstile v2.bat" (it asks for admin rights).
 #
 # What it does:
-#   1. Checks that the old turnstile is closed and that Python 3.13 is installed for all users.
+#   1. Checks that the old turnstile is closed and that Python 3.10 or newer is installed for all users.
 #   2. Installs the reader software (pyscard).
 #   3. Copies the program to C:\TFC Turnstile.
 #   4. On the first install, brings over the member list, waiting check-ins and logs from the old folder.
@@ -41,7 +41,7 @@ $old = Get-CimInstance Win32_Process -Filter "Name LIKE 'python%' OR Name LIKE '
 if ($old) { Fail "The old turnstile is still running. Close its black window, then run this installer again." }
 Ok "No turnstile is running."
 
-Step "Finding Python 3.13"
+Step "Finding Python"
 function Find-Python($exe, $extra) {
     try {
         $out = & $exe @extra -c "import sys; print(sys.executable)" 2>$null
@@ -49,13 +49,15 @@ function Find-Python($exe, $extra) {
     } catch { }
     return $null
 }
-$py = Find-Python "py" @("-3.13")
+$py = Find-Python "py" @("-3")
 if (-not $py) { $py = Find-Python "python" @() }
-if (-not $py) { Fail "Python 3.13 was not found. Install it from python.org with 'Install Python for all users' ticked." }
+if (-not $py) { Fail "Python was not found. Install Python 3.10 or newer from python.org with 'Install Python for all users' ticked." }
 Note "Found: $py"
+$newEnough = & $py -c "import sys; print(sys.version_info >= (3, 10))" 2>$null
+if ("$newEnough".Trim() -ne "True") { Fail "$py is older than Python 3.10. Install a newer Python from python.org for all users." }
 if ($py -like "C:\Users\*") {
     Fail ("Python is installed for one Windows account only ($py). The turnstile runs as SYSTEM, and " +
-          "a copy under C:\Users can be changed by that account. Reinstall Python 3.13 from python.org, " +
+          "a copy under C:\Users can be changed by that account. Reinstall Python from python.org, " +
           "choose 'Customize installation' and tick 'Install Python for all users'. Then run this again.")
 }
 $pyw = Join-Path (Split-Path -Parent $py) "pythonw.exe"
