@@ -1,4 +1,4 @@
-# TFC Turnstile version 2.1 installer. Run it through "Install Turnstile v2.bat" (it asks for admin rights).
+# TFC Turnstile version 2.2 installer. Run it through "Install Turnstile v2.bat" (it asks for admin rights).
 #
 # What it does:
 #   1. Checks that the old turnstile is closed and that Python 3.10 or newer is installed for all users.
@@ -27,7 +27,7 @@ function Ok($text) { Write-Host "   $text" -ForegroundColor Green }
 function Note($text) { Write-Host "   $text" }
 function Fail($text) { Write-Host ""; Write-Host "STOPPED: $text" -ForegroundColor Red; Write-Host "Nothing else was changed."; exit 1 }
 
-Write-Host "TFC Turnstile version 2.1 installer" -ForegroundColor Cyan
+Write-Host "TFC Turnstile version 2.2 installer" -ForegroundColor Cyan
 
 # --- 1. Checks -----------------------------------------------------------------
 Step "Checking the old turnstile is closed"
@@ -39,6 +39,9 @@ if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
 $old = Get-CimInstance Win32_Process -Filter "Name LIKE 'python%' OR Name LIKE 'py.exe'" |
        Where-Object { $_.CommandLine -match 'turnstile\.py' }
 if ($old) { Fail "The old turnstile is still running. Close its black window, then run this installer again." }
+# Close the payment popup too, so Start Turnstile opens the new version of it.
+Get-CimInstance Win32_Process -Filter "Name LIKE 'python%'" | Where-Object { $_.CommandLine -match 'popup\.pyw' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Ok "No turnstile is running."
 
 Step "Finding Python"
@@ -90,7 +93,7 @@ if (Test-Path "$dest\settings.ini") {
 }
 Copy-Item "$src\README.md" "$dest\README.md" -Force
 Remove-Item "$dest\data\problems.csv" -ErrorAction SilentlyContinue     # version 2.1 no longer makes this list
-robocopy "$src\TFC Turnstile\viewer" $viewer viewer.py "Start Turnstile.bat" "Restart Turnstile.bat" /NFL /NDL /NJH /NJS /NP | Out-Null
+robocopy "$src\TFC Turnstile\viewer" $viewer viewer.py popup.pyw "Start Turnstile.bat" "Restart Turnstile.bat" /NFL /NDL /NJH /NJS /NP | Out-Null
 Ok "Program and viewer copied."
 
 # --- 4. Data from the old folder (first install only) -------------------------------------
@@ -136,7 +139,7 @@ $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -Execution
 $settings.Priority = 4
 try {
     Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force `
-        -Description "TFC turnstile, version 2.1. Runs as SYSTEM. Started by the Start Turnstile shortcut, not at boot." `
+        -Description "TFC turnstile, version 2.2. Runs as SYSTEM. Started by the Start Turnstile shortcut, not at boot." `
         -ErrorAction Stop | Out-Null
 } catch { Fail "Could not create the task: $($_.Exception.Message)" }
 Ok "Task created. It has no start-up trigger: it only runs when started."
@@ -169,7 +172,7 @@ foreach ($name in "Start Turnstile", "Restart Turnstile") {
 Ok "Shortcuts added to the shared desktop."
 
 Write-Host ""
-Write-Host "Done. Version 2.1 is installed." -ForegroundColor Green
+Write-Host "Done. Version 2.2 is installed." -ForegroundColor Green
 Write-Host "Next:"
 Write-Host "  1. Sign in as Check In. Delete the OLD 'Start Turnstile' shortcut that points to the Desktop\API folder."
 Write-Host "  2. Double-click the new 'Start Turnstile' shortcut. The live feed opens."

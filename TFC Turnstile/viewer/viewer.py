@@ -2,14 +2,19 @@
 Turnstile live feed. Shows the turnstile's messages as they happen: every tap, the reason for
 each denial, check-ins and any problems. The window title says whether the turnstile is
 RUNNING or STOPPED. It only reads, so it can't change anything.
+It also starts the payment popup (popup.pyw), which keeps running after this window is closed.
 Closing this window does NOT stop the turnstile.
 """
 import datetime
+import importlib.util
 import os
+import subprocess
 import sys
 import time
 
-FEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "feed.txt")
+HERE = os.path.dirname(os.path.abspath(__file__))
+FEED = os.path.join(HERE, "feed.txt")
+POPUP = os.path.join(HERE, "popup.pyw")
 SHOW_AT_START = 40          # lines from earlier shown when the window opens
 CHECK_SECONDS = 2           # how often to check that the turnstile is running
 STOPPED_AFTER = 10          # it must be gone this long before the window says STOPPED (a restart takes a few seconds)
@@ -90,11 +95,26 @@ class Status:
             print(f"{GREEN}{clock} The turnstile is running again.{PLAIN}", flush=True)
 
 
+def start_popup():
+    """Start the hidden payment popup. If it is already running, the second copy closes itself."""
+    if os.name != "nt":
+        return
+    if importlib.util.find_spec("tkinter") is None:
+        print("Payment popups are OFF: this Python was installed without tkinter (\"tcl/tk\"). Ask IT.")
+        return
+    pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")      # Python without a window
+    try:
+        subprocess.Popen([pythonw, POPUP], cwd=HERE, creationflags=subprocess.DETACHED_PROCESS)
+    except OSError as e:
+        print(f"Payment popups are OFF: could not start popup.pyw ({e}). Ask IT.")
+
+
 def follow():
     if os.name == "nt":
         os.system("")               # turns on colors in the Windows command window
     print("Turnstile - live feed. Closing this window does not stop the turnstile.")
     print("The title of this window says if the turnstile is RUNNING or STOPPED.")
+    start_popup()
     print("=" * 78, flush=True)
     status = Status()
     position = 0

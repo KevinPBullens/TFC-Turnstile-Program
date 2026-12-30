@@ -12,14 +12,14 @@ The code was written with Claude Opus, an AI model from Anthropic.
 
 Before you start:
 
-- Python 3.10 or newer must be installed **for all users**. The installer checks this and stops if it isn't. To fix it, run the Python installer from python.org, choose **Customize installation**, and tick **Install Python for all users**.
+- Python 3.10 or newer must be installed **for all users**. The installer checks this and stops if it isn't. To fix it, run the Python installer from python.org, choose **Customize installation**, and tick **Install Python for all users**. Leave **tcl/tk** ticked too, because the payment popup needs it.
 - Close the old turnstile's black window.
 
 Steps:
 
 1. On this page, click **Code**, then **Download ZIP**. Unzip it on the Check In PC, for example on your admin account's Desktop.
 2. Double-click **Install Turnstile v2.bat**. Click **Yes** when Windows asks for admin permission.
-3. Wait for "Done. Version 2.1 is installed."
+3. Wait for "Done. Version 2.2 is installed."
    On the first install, the installer makes `settings.ini` from `settings.example.ini`. Open `C:\TFC Turnstile\settings.ini` in Notepad as an administrator. Paste the API secret after `client_secret =`, then save.
 4. Sign in as Check In. Delete the **old** Start Turnstile shortcut, the one that points to `Desktop\API\turnstile`.
 5. Double-click the new **Start Turnstile** shortcut. The live feed opens and shows "Turnstile is running."
@@ -53,9 +53,21 @@ After a PC restart, sign in as Check In and double-click **Start Turnstile**.
 | `logs\checkins\` | Check-ins sent to Club Automation, and any that failed. |
 | `logs\api\` | Every Club Automation API call. |
 | `tools\` | Tests and setup. Run them from an administrator account. |
-| `viewer\` | The live feed (`feed.txt`) and the Start and Restart files. |
+| `viewer\` | The live feed (`feed.txt`), the payment popup, and the Start and Restart files. |
 
 Only Administrators and SYSTEM can open `C:\TFC Turnstile`. The one exception is `viewer\`: other users can read it, so the shortcuts work for Check In. They still cannot open the rest of the folder. The feed shows names, results and unknown codes.
+
+## Payment popup
+
+When a tag is denied because of the payment method, a red box shows in the bottom right corner of the Check In PC. It shows on top of Chrome, with the member's name and the reason, and a short sound plays. The box goes away after 20 seconds, or when someone clicks the X.
+
+- **Start Turnstile** starts the popup. It keeps running if the live feed window is closed, until the account signs out.
+- It only covers tag taps at the turnstile, not people checked in by hand in Club Automation.
+- To see an example box, run this in Command Prompt:
+
+  ```
+  py -3 "C:\TFC Turnstile\viewer\popup.pyw" --test
+  ```
 
 ## Who gets in
 
@@ -101,6 +113,7 @@ The watchdog used to check the status page on port 8080, which no longer exists.
 
 - **The feed says "Reader software missing":** run the installer again.
 - **The window title says STOPPED:** double-click **Start Turnstile**. If it stops again, run `Why did it stop.bat` in `tools`.
+- **No payment popup:** double-click **Start Turnstile** while signed in as Check In. If the live feed says payment popups are OFF, repair Python with **tcl/tk** ticked.
 - **"No reader found":** check the USB cable. In Windows Services, make sure **Smart Card** is running.
 - **"Could not reach the relay":** check the relay's IP and port in `settings.ini`, and that the relay's network lights are on.
 - **"Missing from settings.ini":** add the setting it names, then click Restart Turnstile.
@@ -119,6 +132,10 @@ The watchdog used to check the status page on port 8080, which no longer exists.
 
 2. Delete the **Start Turnstile** and **Restart Turnstile** shortcuts from the desktop.
 3. Start the old turnstile with `Desktop\API\turnstile\Start Turnstile.bat`.
+
+## What changed in version 2.2
+
+- A red box in the corner of the screen tells front desk when a tag is denied for its payment method.
 
 ## What changed in version 2.1
 
@@ -148,7 +165,8 @@ If you update from version 2, the installer keeps your `settings.ini`. Change `r
 
 | Version | Date | Notes |
 |---|---|---|
-| v2.1 (this page) | Dec 29, 2026 | ACR122U backup reader, RUNNING or STOPPED in the live feed, simpler code matching. |
+| v2.2 (this page) | Dec 29, 2026 | Payment popup for front desk. |
+| [v2.1](../../tree/76257a71a2b6129f2b1b2c6c0f4240ff91cd5fec) | Dec 29, 2026 | ACR122U backup reader, RUNNING or STOPPED in the live feed, simpler code matching. |
 | [v2](../../tree/0d3faf06dcee90d126ae319d9f03f044db8e82c4) | Dec 24, 2026 | Runs as SYSTEM from a locked folder. Status page, API page and ACR122U support removed. |
 | [v1](../../tree/fbd1671de6b500c2bf5991a7d17522643051c3d8) | Nov 25, 2026 | Ran from the Check In desktop folder. |
 
