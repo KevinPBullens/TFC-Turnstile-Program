@@ -19,12 +19,12 @@ Steps:
 
 1. On this page, click **Code**, then **Download ZIP**. Unzip it on the Check In PC, for example on your admin account's Desktop.
 2. Double-click **Install Turnstile v2.bat**. Click **Yes** when Windows asks for admin permission.
-3. Wait for "Done. Version 2.2 is installed."
+3. Wait for "Done. Version 2.3 is installed."
    On the first install, the installer makes `settings.ini` from `settings.example.ini`. Open `C:\TFC Turnstile\settings.ini` in Notepad as an administrator. Paste the API secret after `client_secret =`, then save.
 4. Sign in as Check In. Delete the **old** Start Turnstile shortcut, the one that points to `Desktop\API\turnstile`.
 5. Double-click the new **Start Turnstile** shortcut. The live feed opens and shows "Turnstile is running."
 6. Test with a member tag and a staff tag. Check that the gate opens and the check-ins show in Club Automation.
-7. Update the watchdog (below).
+7. Set up the watchdog alerts (below).
 
 The installer brings over the member list, any waiting check-ins and the logs from `C:\Users\Check In\Desktop\API\turnstile`. It does not change or delete that old folder. Delete it yourself after a few days of good running.
 
@@ -52,6 +52,8 @@ After a PC restart, sign in as Check In and double-click **Start Turnstile**.
 | `logs\taps\` | Every tap with the full code, one file per day. |
 | `logs\checkins\` | Check-ins sent to Club Automation, and any that failed. |
 | `logs\api\` | Every Club Automation API call. |
+| `logs\watchdog\` | What the watchdog found, and every alert it sent. |
+| `watchdog\` | The watchdog and its settings, including the ntfy topic. |
 | `tools\` | Tests and setup. Run them from an administrator account. |
 | `viewer\` | The live feed (`feed.txt`), the payment popup, and the Start and Restart files. |
 
@@ -90,24 +92,32 @@ The program does not control the lights or beeps on the ACR122U, so watch the li
 - `Test Daxko connection.bat`: checks the Club Automation login and member report.
 - `Test check-in.bat`: sends one test check-in.
 - `Enable reader beeps.bat`: lets the program beep the reader after the tag has left. Already done on this PC.
+- `Test watchdog now.bat`: checks the turnstile once and sends a test phone alert.
 - `Why did it stop.bat`: reads Windows' records, the task's state and the program log.
 
-## Watchdog update
+## Watchdog
 
-The watchdog used to check the status page on port 8080, which no longer exists. It now checks that the TFC Turnstile task is running.
+The watchdog sends a phone alert if the turnstile program stops. It watches only the turnstile. The installer sets it up as the **TFC Turnstile Watchdog** task.
 
-1. Open your `TFC Watchdog` folder on the Check In PC.
-2. Replace `Program\watchdog.py` with the one in `Watchdog update\Program`.
-3. In `watchdog_settings.ini`, replace the `[program:Turnstile]` section with:
+- It checks every 5 minutes, even when nobody is signed in.
+- It sends one alert when the turnstile stops, and one when it is running again.
+- After a PC restart, it sends a down alert until someone double-clicks **Start Turnstile**.
+- It can't alert you if the PC is off or has no internet.
 
-   ```
-   [program:Turnstile]
-   check_task = TFC Turnstile
-   restart = no
-   ```
+Set up the alerts one time:
 
-   Keep your own `[ntfy]` topic. The example file in `Watchdog update` has a blank topic.
-4. Double-click **Test watchdog now.bat**. It should say "Turnstile: running".
+1. Open Command Prompt as an administrator and run `notepad "C:\TFC Turnstile\watchdog\watchdog_settings.ini"`.
+2. Type the ntfy topic after `topic =`, then save. Subscribe to the same topic in the ntfy app on each phone.
+3. Run `C:\TFC Turnstile\tools\Test watchdog now.bat`. It should say "Turnstile: running" and send a test alert.
+
+To pause it before planned work, run the first line in Command Prompt as an administrator. Run the second line to turn it back on.
+
+```
+schtasks /change /tn "TFC Turnstile Watchdog" /disable
+schtasks /change /tn "TFC Turnstile Watchdog" /enable
+```
+
+If the older shared **TFC Watchdog** also checks the turnstile, delete the `[program:Turnstile]` section from its `watchdog_settings.ini`. Otherwise you get each alert twice.
 
 ## Troubleshooting
 
@@ -130,8 +140,14 @@ The watchdog used to check the status page on port 8080, which no longer exists.
    Unregister-ScheduledTask -TaskName "TFC Turnstile"
    ```
 
+   Unregister the watchdog task the same way: `Unregister-ScheduledTask -TaskName "TFC Turnstile Watchdog"`.
+
 2. Delete the **Start Turnstile** and **Restart Turnstile** shortcuts from the desktop.
 3. Start the old turnstile with `Desktop\API\turnstile\Start Turnstile.bat`.
+
+## What changed in version 2.3
+
+- The turnstile has its own watchdog. The installer sets it up, and it watches only the turnstile.
 
 ## What changed in version 2.2
 
@@ -165,7 +181,8 @@ If you update from version 2, the installer keeps your `settings.ini`. Change `r
 
 | Version | Date | Notes |
 |---|---|---|
-| v2.2 (this page) | Dec 29, 2026 | Payment popup for front desk. |
+| v2.3 (this page) | Dec 29, 2026 | The turnstile has its own watchdog. |
+| [v2.2](../../tree/b49a64cf89eda33d7cbb6f30af4c4507380cd1ca) | Dec 29, 2026 | Payment popup for front desk. |
 | [v2.1](../../tree/76257a71a2b6129f2b1b2c6c0f4240ff91cd5fec) | Dec 29, 2026 | ACR122U backup reader, RUNNING or STOPPED in the live feed, simpler code matching. |
 | [v2](../../tree/0d3faf06dcee90d126ae319d9f03f044db8e82c4) | Dec 24, 2026 | Runs as SYSTEM from a locked folder. Status page, API page and ACR122U support removed. |
 | [v1](../../tree/fbd1671de6b500c2bf5991a7d17522643051c3d8) | Nov 25, 2026 | Ran from the Check In desktop folder. |

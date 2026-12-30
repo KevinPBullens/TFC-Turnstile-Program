@@ -1,4 +1,4 @@
-# TFC Turnstile version 2.2 installer. Run it through "Install Turnstile v2.bat" (it asks for admin rights).
+# TFC Turnstile version 2.3 installer. Run it through "Install Turnstile v2.bat" (it asks for admin rights).
 #
 # What it does:
 #   1. Checks that the old turnstile is closed and that Python 3.10 or newer is installed for all users.
@@ -8,7 +8,8 @@
 #   5. Locks C:\TFC Turnstile to Administrators and SYSTEM. Only its viewer folder is readable by other users.
 #   6. Creates the "TFC Turnstile" task. It runs the program as SYSTEM, only when started (not at boot).
 #   7. Lets standard users (like Check In) start and stop that task.
-#   8. Puts "Start Turnstile" and "Restart Turnstile" shortcuts on every user's desktop.
+#   8. Creates the "TFC Turnstile Watchdog" task. It checks the turnstile every 5 minutes and sends phone alerts.
+#   9. Puts "Start Turnstile" and "Restart Turnstile" shortcuts on every user's desktop.
 # Running it again updates the program and keeps settings.ini, data and logs.
 
 param([string]$OldFolder = "C:\Users\Check In\Desktop\API\turnstile")
@@ -20,6 +21,7 @@ $src = Split-Path -Parent $setup
 $dest = "C:\TFC Turnstile"
 $viewer = "$dest\viewer"
 $taskName = "TFC Turnstile"
+$watchdogTask = "TFC Turnstile Watchdog"
 $admins = "*S-1-5-32-544"; $system = "*S-1-5-18"; $users = "*S-1-5-32-545"
 
 function Step($text) { Write-Host ""; Write-Host "== $text" -ForegroundColor Cyan }
@@ -27,7 +29,7 @@ function Ok($text) { Write-Host "   $text" -ForegroundColor Green }
 function Note($text) { Write-Host "   $text" }
 function Fail($text) { Write-Host ""; Write-Host "STOPPED: $text" -ForegroundColor Red; Write-Host "Nothing else was changed."; exit 1 }
 
-Write-Host "TFC Turnstile version 2.2 installer" -ForegroundColor Cyan
+Write-Host "TFC Turnstile version 2.3 installer" -ForegroundColor Cyan
 
 # --- 1. Checks -----------------------------------------------------------------
 Step "Checking the old turnstile is closed"
@@ -94,7 +96,12 @@ if (Test-Path "$dest\settings.ini") {
 Copy-Item "$src\README.md" "$dest\README.md" -Force
 Remove-Item "$dest\data\problems.csv" -ErrorAction SilentlyContinue     # version 2.1 no longer makes this list
 robocopy "$src\TFC Turnstile\viewer" $viewer viewer.py popup.pyw "Start Turnstile.bat" "Restart Turnstile.bat" /NFL /NDL /NJH /NJS /NP | Out-Null
-Ok "Program and viewer copied."
+New-Item -ItemType Directory -Force -Path "$dest\watchdog" | Out-Null
+Copy-Item "$src\TFC Turnstile\watchdog\watchdog.py" "$dest\watchdog\watchdog.py" -Force
+if (-not (Test-Path "$dest\watchdog\watchdog_settings.ini")) {
+    Copy-Item "$src\TFC Turnstile\watchdog\watchdog_settings.example.ini" "$dest\watchdog\watchdog_settings.ini"
+}
+Ok "Program, viewer and watchdog copied."
 
 # --- 4. Data from the old folder (first install only) -------------------------------------
 if ($firstInstall) {
@@ -139,7 +146,7 @@ $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -Execution
 $settings.Priority = 4
 try {
     Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force `
-        -Description "TFC turnstile, version 2.2. Runs as SYSTEM. Started by the Start Turnstile shortcut, not at boot." `
+        -Description "TFC turnstile, version 2.3. Runs as SYSTEM. Started by the Start Turnstile shortcut, not at boot." `
         -ErrorAction Stop | Out-Null
 } catch { Fail "Could not create the task: $($_.Exception.Message)" }
 Ok "Task created. It has no start-up trigger: it only runs when started."
@@ -158,7 +165,25 @@ try {
     Write-Host "   Check In may get 'Access is denied' from Start Turnstile. Tell Claude." -ForegroundColor Yellow
 }
 
-# --- 8. Shortcuts ------------------------------------------------------------------------
+# --- 8. The watchdog ----------------------------------------------------------------------
+Step "Creating the '$watchdogTask' task"
+$wdAction = New-ScheduledTaskAction -Execute $pyw -Argument "`"$dest\watchdog\watchdog.py`"" -WorkingDirectory "$dest\watchdog"
+$wdTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Minutes 5)
+$wdSettings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 4) `
+              -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+try {
+    Register-ScheduledTask -TaskName $watchdogTask -Action $wdAction -Trigger $wdTrigger -Principal $principal `
+        -Settings $wdSettings -Force -Description "Checks every 5 minutes that the turnstile is running, and sends a phone alert if it is not." `
+        -ErrorAction Stop | Out-Null
+    Ok "The watchdog checks the turnstile every 5 minutes."
+} catch {
+    Write-Host "   WARNING: could not create the watchdog task ($($_.Exception.Message)). The turnstile still works." -ForegroundColor Yellow
+}
+if (-not (Select-String -Path "$dest\watchdog\watchdog_settings.ini" -Pattern '^\s*topic\s*=\s*\S' -Quiet)) {
+    Write-Host "   No phone alerts yet: fill in topic in $dest\watchdog\watchdog_settings.ini." -ForegroundColor Yellow
+}
+
+# --- 9. Shortcuts ------------------------------------------------------------------------
 Step "Adding desktop shortcuts for every user"
 $desktop = [Environment]::GetFolderPath("CommonDesktopDirectory")
 $shell = New-Object -ComObject WScript.Shell
@@ -172,9 +197,9 @@ foreach ($name in "Start Turnstile", "Restart Turnstile") {
 Ok "Shortcuts added to the shared desktop."
 
 Write-Host ""
-Write-Host "Done. Version 2.2 is installed." -ForegroundColor Green
+Write-Host "Done. Version 2.3 is installed." -ForegroundColor Green
 Write-Host "Next:"
 Write-Host "  1. Sign in as Check In. Delete the OLD 'Start Turnstile' shortcut that points to the Desktop\API folder."
 Write-Host "  2. Double-click the new 'Start Turnstile' shortcut. The live feed opens."
 Write-Host "  3. Tap a member tag and a staff tag, and check that the gate opens and the check-in reaches CA."
-Write-Host "  4. Update the watchdog (see README.md)."
+Write-Host "  4. Fill in the watchdog topic, then run tools\Test watchdog now.bat (see README.md)."

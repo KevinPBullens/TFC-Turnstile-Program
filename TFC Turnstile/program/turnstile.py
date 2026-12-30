@@ -1,5 +1,5 @@
 """
-Tennis & Fitness Centre - Turnstile, version 2.2
+Tennis & Fitness Centre - Turnstile, version 2.3
 
 What this program does:
   1. Downloads the member list from Club Automation every minute. A copy is saved on this PC,
@@ -30,20 +30,21 @@ import traceback
 import daxko
 from daxko import CheckinSender, DaxkoClient, DaxkoError, fetch_members, rows_to_records
 
-VERSION = "2.2"
+VERSION = "2.3"
 
 # Folder layout (C:\TFC Turnstile, open to Administrators and SYSTEM only):
 #   settings.ini                         <- the only file you edit
 #   program\                             <- this code
 #   data\                                <- saved member list, waiting check-ins
-#   logs\taps, checkins, api, program    <- daily logs, deleted after keep_days
+#   logs\taps, checkins, api, program, watchdog  <- daily logs, deleted after keep_days
+#   watchdog\                            <- phone alert if the turnstile stops
 #   tools\                               <- tests and setup
 #   viewer\                              <- live feed, payment popup and Start/Restart files; the only part users can read
 APP_DIR = os.path.dirname(os.path.abspath(__file__))          # TFC Turnstile\program
 ROOT_DIR = os.path.dirname(APP_DIR)                           # TFC Turnstile
 DATA_DIR = os.path.join(ROOT_DIR, "data")
 LOG_DIR = os.path.join(ROOT_DIR, "logs")
-LOG_SUBFOLDERS = ("taps", "checkins", "api", "program")
+LOG_SUBFOLDERS = ("taps", "checkins", "api", "program", "watchdog")
 SETTINGS_FILE = os.path.join(ROOT_DIR, "settings.ini")
 VIEWER_DIR = os.path.join(ROOT_DIR, "viewer")
 
