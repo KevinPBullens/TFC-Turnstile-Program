@@ -59,7 +59,7 @@ Only Administrators and SYSTEM can open `C:\TFC Turnstile`. The one exception is
 
 ## Payment popup
 
-When a tag is denied because of the payment method, a red box shows in the bottom right corner of the Check In PC. It shows on top of Chrome, with the member's name and the reason, and a short sound plays. The box goes away after 20 seconds, or when someone clicks the X.
+When a tag is denied because of the payment method, a red box shows in the bottom right corner of the Check In PC. It shows on top of Chrome, and says **NAME DOES NOT HAVE MOP**, with the member's name. A short sound plays. The live feed shows the exact reason. The box goes away after 20 seconds, or when someone clicks the X.
 
 - **Start Turnstile** starts the popup. It keeps running if the live feed window is closed, until the account signs out.
 - It only covers tag taps at the turnstile, not people checked in by hand in Club Automation.

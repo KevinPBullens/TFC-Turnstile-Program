@@ -26,11 +26,11 @@ RED, WHITE = "#b42318", "#ffffff"
 WIDTH, MARGIN, GAP = 380, 20, 10
 
 # The line turnstile.py writes:  [19:30:05] DENIED   Jane Smith  Payment method not allowed (blank)
-PAYMENT_DENIED = re.compile(r"\[(\d\d):(\d\d):(\d\d)\] DENIED\s+(\S.*?)\s+(Payment method not allowed \(.*\))\s*")
+PAYMENT_DENIED = re.compile(r"\[(\d\d):(\d\d):(\d\d)\] DENIED\s+(\S.*?)\s+Payment method not allowed \(.*\)\s*")
 
 
 def read_denial(line, now):
-    """Returns (name, reason, time) for a fresh payment denial, or None for any other line."""
+    """Returns (name, time) for a fresh payment denial, or None for any other line."""
     m = PAYMENT_DENIED.fullmatch(line)
     if not m:
         return None
@@ -38,7 +38,7 @@ def read_denial(line, now):
     age = (now.hour * 3600 + now.minute * 60 + now.second - hour * 3600 - minute * 60 - second) % 86400
     if MAX_AGE_SECONDS < age < 86400 - 5:       # the 5 seconds allow for a small clock change
         return None
-    return m[4], m[5], f"{hour % 12 or 12}:{minute:02d} {'AM' if hour < 12 else 'PM'}"
+    return m[4], f"{hour % 12 or 12}:{minute:02d} {'AM' if hour < 12 else 'PM'}"
 
 
 class FeedReader:
@@ -110,7 +110,7 @@ class Popups:
         self.root = root
         self.boxes = []                                 # oldest first: [(name, window)]
 
-    def show(self, name, reason, clock):
+    def show(self, name, clock):
         for old_name, window in list(self.boxes):       # same member again: replace their box
             if old_name == name:
                 self.close(window)
@@ -123,8 +123,8 @@ class Popups:
         window.attributes("-topmost", True)
         text = tk.Frame(window, bg=RED)
         text.pack(fill="both", expand=True, padx=18, pady=14)
-        for words, font in ((f"{name} was denied", ("Segoe UI", 15, "bold")),
-                            (reason, ("Segoe UI", 12)), (clock, ("Segoe UI", 10))):
+        for words, font in ((f"{name.upper()} DOES NOT HAVE MOP", ("Segoe UI", 15, "bold")),
+                            (clock, ("Segoe UI", 10))):
             tk.Label(text, text=words, font=font, bg=RED, fg=WHITE, justify="left", anchor="w",
                      wraplength=WIDTH - 66).pack(fill="x", pady=(0, 4))
         cross = tk.Label(window, text="\u00d7", font=("Segoe UI", 16), bg=RED, fg=WHITE, cursor="hand2", padx=8)
@@ -182,7 +182,7 @@ def main():
     popups = Popups(root)
     if testing:
         now = datetime.datetime.now()
-        popups.show("Test Member", "Payment method not allowed (test)", f"{now.hour % 12 or 12}:{now:%M %p}")
+        popups.show("Test Member", f"{now.hour % 12 or 12}:{now:%M %p}")
         root.after(SHOW_SECONDS * 1000 + 500, root.destroy)
         root.mainloop()
         return
