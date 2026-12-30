@@ -1,4 +1,4 @@
-# TFC Turnstile version 2 installer. Run it through "Install Turnstile v2.bat" (it asks for admin rights).
+# TFC Turnstile version 2.1 installer. Run it through "Install Turnstile v2.bat" (it asks for admin rights).
 #
 # What it does:
 #   1. Checks that the old turnstile is closed and that Python 3.10 or newer is installed for all users.
@@ -27,7 +27,7 @@ function Ok($text) { Write-Host "   $text" -ForegroundColor Green }
 function Note($text) { Write-Host "   $text" }
 function Fail($text) { Write-Host ""; Write-Host "STOPPED: $text" -ForegroundColor Red; Write-Host "Nothing else was changed."; exit 1 }
 
-Write-Host "TFC Turnstile version 2 installer" -ForegroundColor Cyan
+Write-Host "TFC Turnstile version 2.1 installer" -ForegroundColor Cyan
 
 # --- 1. Checks -----------------------------------------------------------------
 Step "Checking the old turnstile is closed"
@@ -89,6 +89,7 @@ if (Test-Path "$dest\settings.ini") {
     Write-Host "   Fill in client_secret in $dest\settings.ini before you start the turnstile." -ForegroundColor Yellow
 }
 Copy-Item "$src\README.md" "$dest\README.md" -Force
+Remove-Item "$dest\data\problems.csv" -ErrorAction SilentlyContinue     # version 2.1 no longer makes this list
 robocopy "$src\TFC Turnstile\viewer" $viewer viewer.py "Start Turnstile.bat" "Restart Turnstile.bat" /NFL /NDL /NJH /NJS /NP | Out-Null
 Ok "Program and viewer copied."
 
@@ -96,7 +97,7 @@ Ok "Program and viewer copied."
 if ($firstInstall) {
     Step "Bringing data and logs from the old turnstile"
     if (Test-Path "$OldFolder\data\members_cache.json") {
-        foreach ($f in "members_cache.json", "checkin_queue.json", "problems.csv") {
+        foreach ($f in "members_cache.json", "checkin_queue.json") {
             if (Test-Path "$OldFolder\data\$f") { Copy-Item "$OldFolder\data\$f" "$dest\data\$f" -Force }
         }
         foreach ($sub in "taps", "checkins", "api") {
@@ -135,7 +136,7 @@ $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -Execution
 $settings.Priority = 4
 try {
     Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force `
-        -Description "TFC turnstile, version 2. Runs as SYSTEM. Started by the Start Turnstile shortcut, not at boot." `
+        -Description "TFC turnstile, version 2.1. Runs as SYSTEM. Started by the Start Turnstile shortcut, not at boot." `
         -ErrorAction Stop | Out-Null
 } catch { Fail "Could not create the task: $($_.Exception.Message)" }
 Ok "Task created. It has no start-up trigger: it only runs when started."
@@ -168,7 +169,7 @@ foreach ($name in "Start Turnstile", "Restart Turnstile") {
 Ok "Shortcuts added to the shared desktop."
 
 Write-Host ""
-Write-Host "Done. Version 2 is installed." -ForegroundColor Green
+Write-Host "Done. Version 2.1 is installed." -ForegroundColor Green
 Write-Host "Next:"
 Write-Host "  1. Sign in as Check In. Delete the OLD 'Start Turnstile' shortcut that points to the Desktop\API folder."
 Write-Host "  2. Double-click the new 'Start Turnstile' shortcut. The live feed opens."

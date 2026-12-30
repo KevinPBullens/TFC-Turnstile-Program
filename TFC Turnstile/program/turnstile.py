@@ -1,10 +1,11 @@
 """
-Tennis & Fitness Centre - Turnstile, version 2
+Tennis & Fitness Centre - Turnstile, version 2.1
 
 What this program does:
   1. Downloads the member list from Club Automation every minute. A copy is saved on this PC,
      so the turnstile keeps working without internet.
-  2. Watches the ACR1252U NFC reader. When a tag is tapped, it reads the text code on it.
+  2. Watches the ACR1252U NFC reader, or an ACR122U as a backup. When a tag is tapped, it reads
+     the text code on it.
   3. Checks the code against the member list (member status, payment method, Staff).
   4. If allowed, clicks the Waveshare network relay, which opens the turnstile.
   5. Sends a check-in to Club Automation in the background. The turnstile never waits for it.
@@ -29,12 +30,12 @@ import traceback
 import daxko
 from daxko import CheckinSender, DaxkoClient, DaxkoError, fetch_members, rows_to_records
 
-VERSION = "2"
+VERSION = "2.1"
 
 # Folder layout (C:\TFC Turnstile, open to Administrators and SYSTEM only):
 #   settings.ini                         <- the only file you edit
 #   program\                             <- this code
-#   data\                                <- saved member list, waiting check-ins, problems.csv
+#   data\                                <- saved member list, waiting check-ins
 #   logs\taps, checkins, api, program    <- daily logs, deleted after keep_days
 #   tools\                               <- tests and setup
 #   viewer\                              <- live feed and Start/Restart files; the only part users can read
@@ -69,7 +70,6 @@ DEFAULTS = {
         "sync_pause": "",
     },
     "relay": {
-        "practice_mode": "no",
         "port": "4196",
         "relay_number": "2",
         "pulse_ms": "300",
@@ -77,12 +77,12 @@ DEFAULTS = {
     },
     "reader": {
         "name_contains": "",
-        "repeat_tap_seconds": "10",
+        "repeat_tap_seconds": "2",
         "feedback": "on",
         "reader_idle_light": "yes",
     },
     "logs": {
-        "keep_days": "90",
+        "keep_days": "14",
     },
     "daxko": {
         "scope": "CA_tfc",
@@ -170,12 +170,6 @@ log = messages.write
 daxko.set_logger(log)
 
 
-def mask(code):
-    """Show only the last 2 characters of a code on screen, like ****56. The log files keep it whole."""
-    code = str(code or "")
-    return "****" + code[-2:] if len(code) > 2 else "****"
-
-
 def delete_old_logs(keep_days):
     """Delete log files older than keep_days. Runs at start and once a day."""
     cutoff = time.time() - keep_days * 86400
@@ -202,25 +196,8 @@ def delete_old_logs(keep_days):
 # Member codes
 # ---------------------------------------------------------------------------
 
-# A normal code is an optional letter N followed by 5-7 digits, e.g. 123456 or N123456.
-CODE_PATTERN = re.compile(r"(?<![A-Za-z0-9])([Nn]?\d{5,7})(?!\d)")
-NORMAL_CODE = re.compile(r"[Nn]?\d{5,7}")
-# A single word with no spaces (4+ letters or digits) also counts as a code, e.g. "Nomoretag".
-SINGLE_WORD_CODE = re.compile(r"[A-Za-z0-9]{4,}")
-
-
 def normalize(code):
     return (code or "").strip().upper()
-
-
-def extract_codes(text):
-    """Codes found inside a field with notes around them. Only used for Staff."""
-    return [normalize(c) for c in CODE_PATTERN.findall(text or "")]
-
-
-def is_single_word_code(field):
-    # A note glued to a number (e.g. "signcontract010487") is not a code; it goes on the fix list.
-    return bool(SINGLE_WORD_CODE.fullmatch(field)) and (field.isdigit() or not re.search(r"\d{5,}", field))
 
 
 # ---------------------------------------------------------------------------
@@ -228,9 +205,8 @@ def is_single_word_code(field):
 # ---------------------------------------------------------------------------
 
 class MemberList:
-    """The live list of codes. The tag must match a member's whole Access Card Number field.
-    Adding anything to the field (e.g. 123456x) blocks that member on purpose. Staff are the exception:
-    a code found inside their field also works, so a note can never lock out Staff."""
+    """The live list of codes. The tag must match a person's whole Access Card Number field.
+    This is the same for members and Staff, so a field with notes in it matches no normal tag."""
 
     def __init__(self, allowed_statuses, allowed_payment_methods, payment_exempt_statuses, always_allow_statuses):
         split = lambda text: {x.strip().lower() for x in text.split(",") if x.strip()}
@@ -247,7 +223,7 @@ class MemberList:
         records: [{"name", "status", "card", "payment", "user_id"}] from Club Automation.
         Raises ValueError (and keeps the current list) if the new list looks wrong."""
         payment_rule = bool(self.allowed_payments) and has_payment
-        by_code, problems = {}, []
+        by_code = {}
         payment_denied = 0
 
         for rec in records:
@@ -267,35 +243,12 @@ class MemberList:
                 if card_field:
                     payment_denied += 1
 
-            if status.lower() in self.always:
-                codes = list(dict.fromkeys(([normalize(card_field)] if card_field else []) +
-                                           extract_codes(card_field)))
-                if card_field and not extract_codes(card_field) and not is_single_word_code(card_field):
-                    problems.append({"name": name, "status": status, "card_field": card_field,
-                                     "problem": "Staff member with no usable code in the field. "
-                                                "Only a tag with exactly this text will work."})
-            else:
-                codes = [normalize(card_field)] if card_field else []
-                looks_normal = bool(NORMAL_CODE.fullmatch(card_field)) or is_single_word_code(card_field)
-                if is_allowed and card_field and not looks_normal:
-                    problems.append({"name": name, "status": status, "card_field": card_field,
-                                     "problem": "Not a normal code (has notes, or was blocked on purpose). "
-                                                "Only a tag with exactly this text will work."})
-            for code in codes:
-                by_code.setdefault(code, []).append({"name": name, "status": status, "allowed": is_allowed,
-                                                     "reason": reason,
-                                                     "user_id": int(user_id) if user_id.isdigit() else None})
+            if card_field:
+                by_code.setdefault(normalize(card_field), []).append(
+                    {"name": name, "status": status, "allowed": is_allowed, "reason": reason,
+                     "user_id": int(user_id) if user_id.isdigit() else None})
 
-        allowed_codes = 0
-        for code, recs in by_code.items():
-            allowed_recs = [x for x in recs if x["allowed"]]
-            if allowed_recs:
-                allowed_codes += 1
-            if len(allowed_recs) > 1:
-                for x in allowed_recs:
-                    problems.append({"name": x["name"], "status": x["status"], "card_field": code,
-                                     "problem": f"Code is shared by {len(allowed_recs)} Active/Staff members"})
-
+        allowed_codes = sum(any(x["allowed"] for x in recs) for recs in by_code.values())
         if allowed_codes == 0:
             raise ValueError("it has no usable member codes")
         # Safety check: refuse a list that would suddenly lock out most members.
@@ -305,22 +258,9 @@ class MemberList:
         with self.lock:
             self.by_code = by_code
             self.allowed_codes = allowed_codes
-        self._write_problem_report(problems)
-        log(f"Member list from {source}: {allowed_codes} codes let in, {payment_denied} denied for payment "
-            f"method, {len(problems)} records to fix (data\\problems.csv).")
+        log(f"Member list from {source}: {allowed_codes} codes let in, {payment_denied} denied for payment method.")
         if self.allowed_payments and not has_payment:
             log("WARNING: the member list has no payment method column, so the payment rule is NOT checked.")
-
-    @staticmethod
-    def _write_problem_report(problems):
-        path = os.path.join(DATA_DIR, "problems.csv")
-        try:
-            with open(path, "w", newline="", encoding="utf-8") as f:
-                w = csv.DictWriter(f, fieldnames=["name", "status", "card_field", "problem"])
-                w.writeheader()
-                w.writerows(problems)
-        except OSError as e:
-            log(f"Could not write problems.csv: {e}")
 
     def lookup(self, text):
         code = normalize(text)
@@ -354,7 +294,6 @@ def crc16_modbus(data):
 
 class Relay:
     def __init__(self, cfg):
-        self.practice = cfg.getboolean("relay", "practice_mode")
         self.ip = cfg.get("relay", "ip").strip()
         self.port = cfg.getint("relay", "port")
         self.index = max(0, cfg.getint("relay", "relay_number") - 1)
@@ -372,14 +311,10 @@ class Relay:
         return pdu + crc16_modbus(pdu)
 
     def describe(self):
-        if self.practice:
-            return "PRACTICE MODE (the relay is not clicked)"
         return f"relay {self.index + 1} at {self.ip}:{self.port}"
 
     def pulse(self):
         """Returns (ok, note)."""
-        if self.practice:
-            return True, "Practice mode: would have opened"
         with self.lock:
             try:
                 with socket.create_connection((self.ip, self.port), timeout=1.5) as s:
@@ -467,12 +402,32 @@ class TagReadError(Exception):
     """The tag left the reader before all of its data was read."""
 
 
-def read_tag_text(conn):
+class FastReadUnsupported(Exception):
+    """The reader didn't understand the one-exchange read. Use normal reads instead."""
+
+
+# NTAG "FAST_READ" sent through the ACR122U's radio chip: reads pages 4-11 (32 bytes) in one exchange.
+ACR122U_FAST_READ = [0xFF, 0x00, 0x00, 0x00, 0x05, 0xD4, 0x42, 0x3A, 0x04, 0x0B]
+
+
+def read_tag_text(conn, fast_read=False):
     """Read user memory from an NTAG21x tag (pages 4+) and return its text record.
+    fast_read is for the ACR122U only.
     Returns None if the tag was read completely but has no text on it.
     Raises TagReadError if the tag was pulled away before the read finished."""
     mem = bytearray()
     page = 4
+    if fast_read:
+        data, sw1, _ = conn.transmit(ACR122U_FAST_READ)
+        if sw1 != 0x90 or len(data) < 3 or data[0] != 0xD5 or data[1] != 0x43:
+            raise FastReadUnsupported()
+        if data[2] != 0x00:
+            raise TagReadError("tag left during the fast read")
+        mem += bytes(data[3:])
+        page = 4 + len(mem) // 4
+        msg, finished = find_ndef_message(mem)
+        if finished:
+            return text_from_ndef(msg) if msg else None
     while page < 45:
         data, sw1, _ = conn.transmit([0xFF, 0xB0, 0x00, page, 0x10])
         if sw1 != 0x90 or not data:
@@ -518,6 +473,7 @@ class ReaderWatcher(threading.Thread):
         self.feedback_on = cfg.get("reader", "feedback").strip().lower() not in ("off", "no")
         self.idle_light = cfg.getboolean("reader", "reader_idle_light")
         self.feedback = False
+        self.fast_read = False         # only for the ACR122U
         self.current_reader = None
         self.status = ""
         self.direct_problem = None
@@ -534,6 +490,9 @@ class ReaderWatcher(threading.Thread):
             for r, n in zip(all_readers, names):
                 if self.name_filter in n.lower():
                     return r
+        for r, n in zip(all_readers, names):   # the main reader goes first if a backup is plugged in too
+            if "acr1252" in n.lower() and "picc" in n.lower():
+                return r
         for r, n in zip(all_readers, names):   # ACS readers list a "PICC" (contactless) slot
             if "picc" in n.lower():
                 return r
@@ -559,10 +518,14 @@ class ReaderWatcher(threading.Thread):
                 reader = self.pick_reader(available)
                 self.current_reader = reader
                 is_acr1252u = "acr1252" in str(reader).lower()
+                is_acr122u = "acr122" in str(reader).lower()
                 self.feedback = self.feedback_on and is_acr1252u
+                self.fast_read = is_acr122u
                 if is_acr1252u:
                     self.setup_reader()
                     self.set_status(f"Reader ready: {reader}")
+                elif is_acr122u:
+                    self.set_status(f"Backup reader ready: {reader}. The program does not control its light and beeps.")
                 else:
                     self.set_status(f"Reader ready: {reader}. It is not an ACR1252U, so the light and beeps are off.")
 
@@ -612,9 +575,11 @@ class ReaderWatcher(threading.Thread):
         text, read_ok = None, False
         for _ in range(3):
             try:
-                text = read_tag_text(conn)
+                text = read_tag_text(conn, self.fast_read)
                 read_ok = True
                 break
+            except FastReadUnsupported:
+                self.fast_read = False              # use normal reads from now on
             except (TagReadError, self.SmartcardException):
                 time.sleep(0.03)
         # The tag ID is only needed to log a problem tap, so a good read skips this exchange.
@@ -898,7 +863,7 @@ class Controller:
                 self.last_let_in[code] = time.time()
             ok, relay_note = self.relay.pulse()
             result = "Allowed" if ok else "Relay problem"
-            if ok and not self.relay.practice:
+            if ok:
                 # Tell Club Automation in the background, so the turnstile never waits.
                 self.checkins.add(decision["name"], decision["code"], decision.get("user_id"))
         return self._record({"code": decision["code"], "name": decision["name"], "status": decision["status"],
@@ -906,7 +871,7 @@ class Controller:
 
     def _record(self, entry):
         entry["time"] = now_text()
-        who = entry["name"] or (entry["code"] if entry["code"].startswith("UID") else mask(entry["code"]))
+        who = entry["name"] or entry["code"]
         extra = entry["reason"] or ("" if entry["relay"] == "Relay clicked" else entry["relay"])
         log(f"{entry['result'].upper():8} {who}  {extra}".rstrip())
         path = os.path.join(LOG_DIR, "taps", f"taps-{datetime.date.today():%Y-%m-%d}.csv")

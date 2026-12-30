@@ -19,7 +19,7 @@ Steps:
 
 1. On this page, click **Code**, then **Download ZIP**. Unzip it on the Check In PC, for example on your admin account's Desktop.
 2. Double-click **Install Turnstile v2.bat**. Click **Yes** when Windows asks for admin permission.
-3. Wait for "Done. Version 2 is installed."
+3. Wait for "Done. Version 2.1 is installed."
    On the first install, the installer makes `settings.ini` from `settings.example.ini`. Open `C:\TFC Turnstile\settings.ini` in Notepad as an administrator. Paste the API secret after `client_secret =`, then save.
 4. Sign in as Check In. Delete the **old** Start Turnstile shortcut, the one that points to `Desktop\API\turnstile`.
 5. Double-click the new **Start Turnstile** shortcut. The live feed opens and shows "Turnstile is running."
@@ -37,6 +37,8 @@ Running the installer again later updates the program. It keeps `settings.ini`, 
 | **Start Turnstile** | Starts the turnstile if it isn't running, then opens the live feed. |
 | **Restart Turnstile** | Stops the turnstile, starts it again, then opens the live feed. Use it if the turnstile acts up, or after changing `settings.ini`. |
 
+The title of the live feed window says **Turnstile: RUNNING** or **Turnstile: STOPPED**. If the turnstile stops, a red line also appears within about 15 seconds. Closing the window does not stop the turnstile.
+
 After a PC restart, sign in as Check In and double-click **Start Turnstile**.
 
 ## What is in C:\TFC Turnstile
@@ -45,7 +47,7 @@ After a PC restart, sign in as Check In and double-click **Start Turnstile**.
 | --- | --- |
 | `settings.ini` | All settings, including the API key. Edit as an administrator, save, then click Restart Turnstile. |
 | `program\` | The program code. |
-| `data\` | The saved member list, waiting check-ins and `problems.csv` (records to fix in Club Automation). |
+| `data\` | The saved member list and waiting check-ins. |
 | `logs\program\` | Everything the live feed showed, one file per day. |
 | `logs\taps\` | Every tap with the full code, one file per day. |
 | `logs\checkins\` | Check-ins sent to Club Automation, and any that failed. |
@@ -53,7 +55,23 @@ After a PC restart, sign in as Check In and double-click **Start Turnstile**.
 | `tools\` | Tests and setup. Run them from an administrator account. |
 | `viewer\` | The live feed (`feed.txt`) and the Start and Restart files. |
 
-Only Administrators and SYSTEM can open `C:\TFC Turnstile`. The one exception is `viewer\`: other users can read it, so the shortcuts work for Check In. They still cannot open the rest of the folder. The feed shows names and results, but only the last 2 digits of unknown codes.
+Only Administrators and SYSTEM can open `C:\TFC Turnstile`. The one exception is `viewer\`: other users can read it, so the shortcuts work for Check In. They still cannot open the rest of the folder. The feed shows names, results and unknown codes.
+
+## Who gets in
+
+- The code on the tag must match the person's whole **Access Card Number** in Club Automation. This is the same for members and Staff. If the field has notes in it, a normal tag will not work.
+- The member status must be Active or Staff.
+- Members need an allowed payment method: credit card, bank account, mail bill or trade. Staff skip this rule.
+- After a tag is let in, the same tag is ignored for 2 seconds.
+
+## Backup reader
+
+The ACR1252U is the main reader. An ACR122U works as a backup:
+
+1. Unplug the ACR1252U and plug in the ACR122U.
+2. The live feed says "Backup reader ready."
+
+The program does not control the lights or beeps on the ACR122U, so watch the live feed for denials. If both readers are plugged in when the turnstile starts, it uses the ACR1252U.
 
 ## Tools (run as administrator)
 
@@ -82,6 +100,7 @@ The watchdog used to check the status page on port 8080, which no longer exists.
 ## Troubleshooting
 
 - **The feed says "Reader software missing":** run the installer again.
+- **The window title says STOPPED:** double-click **Start Turnstile**. If it stops again, run `Why did it stop.bat` in `tools`.
 - **"No reader found":** check the USB cable. In Windows Services, make sure **Smart Card** is running.
 - **"Could not reach the relay":** check the relay's IP and port in `settings.ini`, and that the relay's network lights are on.
 - **"Missing from settings.ini":** add the setting it names, then click Restart Turnstile.
@@ -91,18 +110,37 @@ The watchdog used to check the status page on port 8080, which no longer exists.
 
 ## Go back to version 1
 
-1. Double-click **Uninstall Turnstile v2.bat**. It removes the task and the shortcuts. It keeps `C:\TFC Turnstile` and its data.
-2. Start the old turnstile with `Desktop\API\turnstile\Start Turnstile.bat`.
+1. Open PowerShell as an administrator and run these two lines. They stop the turnstile and remove its task:
 
-## What changed from version 1
+   ```
+   Stop-ScheduledTask -TaskName "TFC Turnstile"
+   Unregister-ScheduledTask -TaskName "TFC Turnstile"
+   ```
+
+2. Delete the **Start Turnstile** and **Restart Turnstile** shortcuts from the desktop.
+3. Start the old turnstile with `Desktop\API\turnstile\Start Turnstile.bat`.
+
+## What changed in version 2.1
+
+- The ACR122U works as a backup reader again.
+- The live feed window shows if the turnstile is RUNNING or STOPPED.
+- The same tag is ignored for 2 seconds, not 10.
+- Logs are kept for 14 days, not 90.
+- A Staff code inside a field with notes no longer works. The field must hold only the code.
+- The feed shows unknown codes in full.
+- Practice mode, `problems.csv` and the uninstaller are gone.
+
+If you update from version 2, the installer keeps your `settings.ini`. Change `repeat_tap_seconds` to 2 and `keep_days` to 14 yourself. A `practice_mode` line does nothing now, so you can delete it.
+
+## What changed from version 1 to version 2
 
 - The program lives in `C:\TFC Turnstile`. Only Administrators and SYSTEM can open that folder, so the API key and member data are locked away from the Check In account.
 - It runs as SYSTEM through the **TFC Turnstile** scheduled task. The task does not start at boot. It only runs when someone starts it.
 - The front desk starts it with the **Start Turnstile** shortcut. A live feed window shows every tap, the reason for each denial, check-ins and problems. Closing that window does not stop the turnstile.
-- The status page, the API counter page and support for the old ACR122U reader are gone.
+- The status page and the API counter page are gone.
 - An error can no longer stop the member download or the check-ins for good. Every error is logged, and the program tries again.
-- The member list copy and `problems.csv` are only rewritten when the list changes, not every minute.
-- Logs older than 90 days are deleted once a day.
+- The member list copy is only rewritten when the list changes, not every minute.
+- Old logs are deleted once a day.
 - A second copy of the program can't run at the same time, so a tap can't open the gate or send a check-in twice.
 - Denials for payment now say "Payment method not allowed (method)".
 
@@ -110,7 +148,8 @@ The watchdog used to check the status page on port 8080, which no longer exists.
 
 | Version | Date | Notes |
 |---|---|---|
-| [v2](../../tree/1e74ac1d4a65558b3609da39498a94ef966403ba) | Dec 24, 2026 | Runs as SYSTEM from a locked folder. Status page, API page and ACR122U support removed. |
+| v2.1 (this page) | Dec 29, 2026 | ACR122U backup reader, RUNNING or STOPPED in the live feed, simpler code matching. |
+| [v2](../../tree/0d3faf06dcee90d126ae319d9f03f044db8e82c4) | Dec 24, 2026 | Runs as SYSTEM from a locked folder. Status page, API page and ACR122U support removed. |
 | [v1](../../tree/fbd1671de6b500c2bf5991a7d17522643051c3d8) | Nov 25, 2026 | Ran from the Check In desktop folder. |
 
 ## What is not on GitHub
